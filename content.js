@@ -50,12 +50,13 @@
     'yt_shortcuts', 'yt_stats', 'yt_presets', 'yt_blacklist', 'yt_whitelist',
     'yt_use_site_speed', 'yt_list_mode', 'yt_skip_keywords',
     'yt_ad_blocker', 'yt_gambling_domains', 'yt_ad_blocker_stats',
-    'yt_auto_next'
+    'yt_auto_next', 'yt_auto_skip_ads'
   ];
 
   // ─── State ───────────────────────────────────────────────────────────────────
   let currentSpeed = 1;
-  let adTurboEnabled = true;        // เปิด/ปิด Ad Turbo
+  let adTurboEnabled = true;        // เปิด/ปิด Ad Turbo (เร่ง x16 + ปิดเสียงโฆษณา)
+  let autoSkipAdsEnabled = false;   // เปิด/ปิด กดข้าม/ปิดโฆษณาอัตโนมัติ (แยกจาก Ad Turbo)
   let adBlockerEnabled = false;     // เปิด/ปิด Ad Blocker (ค่าเริ่มต้นปิด ป้องกัน false positive)
   let autoNextEnabled = false;      // เปิด/ปิด Auto Next Lesson (คลิก "ต้องการเรียนบทถัดไป" อัตโนมัติ)
   let showPanel = true;
@@ -531,6 +532,8 @@
   }
 
   function findAndClickSkipButton() {
+    if (!autoSkipAdsEnabled || isShutDown) return false;
+
     if (isYouTube()) {
       const skipButton = findYouTubeSkipButton();
       if (skipButton && Date.now() - lastSkipClickAt > 1000) {
@@ -576,9 +579,12 @@
       const ariaLabel = (el.getAttribute('aria-label') || '').toLowerCase();
       const title = (el.getAttribute('title') || '').toLowerCase();
       const combined = text + ' ' + ariaLabel + ' ' + title;
+      const sanitizedForClose = combined.replace(/เปิด/g, '');
 
       for (const keyword of skipKeywords) {
-        if (combined.includes(keyword.toLowerCase()) && isClickable(el)) {
+        const kw = keyword.toLowerCase();
+        const haystack = kw === 'ปิด' ? sanitizedForClose : combined;
+        if (haystack.includes(kw) && isClickable(el)) {
           // ตรวจว่า element อยู่ใน ad context หรือมี ad video อยู่
           if (isInAdContext(el) || getAllVideos().some(isAdVideo)) {
             clickOrRunJs(el);
@@ -593,11 +599,11 @@
   }
 
   function startAdSkipRetry() {
-    if (adSkipRetryTimer) return;
+    if (!autoSkipAdsEnabled || adSkipRetryTimer) return;
     adSkipStartedAt = Date.now();
     const retry = () => {
       adSkipRetryTimer = null;
-      if (!isCurrentlyInAdTurbo || Date.now() - adSkipStartedAt > AD_SKIP_RETRY_DURATION) return;
+      if (!autoSkipAdsEnabled || !isCurrentlyInAdTurbo || Date.now() - adSkipStartedAt > AD_SKIP_RETRY_DURATION) return;
       findAndClickSkipButton();
       adSkipRetryTimer = setTimeout(retry, AD_SKIP_RETRY_INTERVAL);
     };
@@ -1609,6 +1615,7 @@
 
   function toggleAdTurbo(nextValue) {
     adTurboEnabled = nextValue;
+    if (!adTurboEnabled) resetAdTurboState();
     safeSetStorage({ yt_ad_turbo: adTurboEnabled });
     syncAdTurboUI();
     applyCurrentSpeed();
@@ -2477,6 +2484,7 @@
         }
         if (typeof result.yt_speed === 'number') currentSpeed = result.yt_speed;
         if (typeof result.yt_ad_turbo === 'boolean') adTurboEnabled = result.yt_ad_turbo;
+        if (typeof result.yt_auto_skip_ads === 'boolean') autoSkipAdsEnabled = result.yt_auto_skip_ads;
         if (typeof result.yt_ad_blocker === 'boolean') adBlockerEnabled = result.yt_ad_blocker;
         if (typeof result.yt_auto_next === 'boolean') autoNextEnabled = result.yt_auto_next;
         if (typeof result.yt_show_panel === 'boolean') showPanel = result.yt_show_panel;
@@ -2537,8 +2545,13 @@
           }
           if (changes.yt_ad_turbo) {
             adTurboEnabled = changes.yt_ad_turbo.newValue !== false;
+            if (!adTurboEnabled) resetAdTurboState();
             syncAdTurboUI();
             applyCurrentSpeed();
+          }
+          if (changes.yt_auto_skip_ads) {
+            autoSkipAdsEnabled = Boolean(changes.yt_auto_skip_ads.newValue);
+            if (!autoSkipAdsEnabled) stopAdSkipRetry();
           }
           if (changes.yt_ad_blocker) {
             adBlockerEnabled = Boolean(changes.yt_ad_blocker.newValue);

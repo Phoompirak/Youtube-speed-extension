@@ -1,6 +1,7 @@
 // popup.js — Speed Controller Turbo v3.0
 
 const turboToggle       = document.getElementById('turboToggle');
+const autoSkipAdsToggle = document.getElementById('autoSkipAdsToggle');
 const adBlockerToggle   = document.getElementById('adBlockerToggle');
 const showPanelToggle   = document.getElementById('showPanelToggle');
 const siteSpeedToggle   = document.getElementById('siteSpeedToggle');
@@ -24,7 +25,7 @@ const statTopSpeed = document.getElementById('statTopSpeed');
 const statVideos   = document.getElementById('statVideos');
 const statBlocked  = document.getElementById('statBlocked');
 
-const KEYS = ['yt_ad_turbo', 'yt_ad_blocker', 'yt_show_panel', 'yt_use_site_speed', 'yt_auto_next', 'yt_speed', 'yt_site_speeds', 'yt_shortcuts', 'yt_stats', 'yt_ad_blocker_stats'];
+const KEYS = ['yt_ad_turbo', 'yt_auto_skip_ads', 'yt_ad_blocker', 'yt_show_panel', 'yt_use_site_speed', 'yt_auto_next', 'yt_speed', 'yt_site_speeds', 'yt_shortcuts', 'yt_stats', 'yt_ad_blocker_stats'];
 let activeTabId = null;
 let activeSite = '';
 let useSiteSpeed = true;
@@ -50,6 +51,7 @@ function formatTime(seconds) {
 function load() {
   chrome.storage.local.get(KEYS, (result) => {
     turboToggle.checked     = result.yt_ad_turbo !== false;
+    if (autoSkipAdsToggle) autoSkipAdsToggle.checked = Boolean(result.yt_auto_skip_ads);
     if (adBlockerToggle) adBlockerToggle.checked = Boolean(result.yt_ad_blocker);
     showPanelToggle.checked = result.yt_show_panel !== false;
     useSiteSpeed            = result.yt_use_site_speed !== false;
@@ -160,6 +162,12 @@ turboToggle.addEventListener('change', () => {
   chrome.storage.local.set({ yt_ad_turbo: turboToggle.checked });
 });
 
+if (autoSkipAdsToggle) {
+  autoSkipAdsToggle.addEventListener('change', () => {
+    chrome.storage.local.set({ yt_auto_skip_ads: autoSkipAdsToggle.checked });
+  });
+}
+
 if (adBlockerToggle) {
   adBlockerToggle.addEventListener('change', () => {
     chrome.storage.local.set({ yt_ad_blocker: adBlockerToggle.checked });
@@ -185,6 +193,7 @@ if (autoNextToggle) {
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local') return;
   if (changes.yt_ad_turbo)     turboToggle.checked = changes.yt_ad_turbo.newValue !== false;
+  if (changes.yt_auto_skip_ads && autoSkipAdsToggle) autoSkipAdsToggle.checked = Boolean(changes.yt_auto_skip_ads.newValue);
   if (changes.yt_ad_blocker && adBlockerToggle) adBlockerToggle.checked = Boolean(changes.yt_ad_blocker.newValue);
   if (changes.yt_show_panel)   showPanelToggle.checked = changes.yt_show_panel.newValue !== false;
   if (changes.yt_auto_next && autoNextToggle) autoNextToggle.checked = Boolean(changes.yt_auto_next.newValue);
